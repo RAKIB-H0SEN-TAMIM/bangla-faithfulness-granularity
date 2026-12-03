@@ -13,3 +13,10 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 data/shortcut/*.jsonl
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.out

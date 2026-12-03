@@ -1,0 +1,130 @@
+% P1 for QPAIN 2027, Track 03. IEEE conference template, 4-6 pages, double-blind.
+% Status: DRAFT. Sections 1-4 follow PREREGISTRATION.md v1.1 and are complete.
+% Sections 5-6 and the abstract hold \RESULT{} placeholders until Phase 4 results exist.
+% Build: latexmk -pdf main.tex
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+\newcommand{\RESULT}[1]{\textcolor{red}{[RESULT: #1]}}
+\newcommand{\TODO}[1]{\textcolor{blue}{[TODO: #1]}}
+\newcommand{\cpk}{cP@$k$}
+
+\begin{document}
+
+\title{Do Explanations Find What the Model Uses? Ground-Truth Shortcuts and Controlled Subword Fragmentation in Bangla Text Classifiers}
+
+\author{\IEEEauthorblockN{Anonymous Authors}
+\IEEEauthorblockA{Submitted for double-blind review}}
+
+\maketitle
+
+\begin{abstract}
+Feature-attribution methods are widely used to explain Bangla text classifiers, yet Bangla words are often split into several subword pieces, and it is unclear whether attribution quality survives this fragmentation. We test this with ground truth rather than proxy metrics. Following the planted-shortcut protocol of Bastings et al., we insert a word that fully determines the label in part of the training data, verify that each fine-tuned model relies on it, and ask whether attribution methods rank that word first. We extend the protocol by controlling how many pieces the planted word is split into: the same Bangla words are a single piece for BanglaBERT and four pieces for XLM-R, and within-model contrasts compare one-piece and four-piece words. We evaluate Attention, InputXGradient, Integrated Gradients and LIME against a random baseline at subword and word level (sum, max and mean aggregation), using chance-corrected precision so that one-piece and multi-piece conditions are comparable. All hypotheses, metrics and decision rules were pre-registered before any test data was seen. \RESULT{one or two sentences on H1 and H2 outcomes, and whether AOPC agreed with ground truth (H3)}. Our results give practitioners a concrete check on which explanation settings to trust for Bangla.
+\end{abstract}
+
+\begin{IEEEkeywords}
+explainable AI, faithfulness, feature attribution, Bangla NLP, tokenization, shortcut learning
+\end{IEEEkeywords}
+
+\section{Introduction}
+Feature-attribution methods assign an importance score to each part of a model's input, and they are increasingly used to justify the predictions of text classifiers, including Bangla hate-speech detectors~\cite{karim2021deephateexplainer}. An explanation is only useful if it is \emph{faithful}, that is, if it reflects the reasoning the model actually used~\cite{jacovi-goldberg-2020-towards,lyu-etal-2024-towards}. Faithfulness is usually estimated with erasure-based proxies such as comprehensiveness and sufficiency~\cite{deyoung-etal-2020-eraser}, but these proxies have known weaknesses: removing tokens creates out-of-distribution inputs~\cite{hooker2019benchmark,madsen-etal-2022-evaluating}, different evaluation choices can reverse conclusions~\cite{ju-etal-2022-logic,rong22a}, and recent work shows that simply changing the intervention operator changes the verdict in a notable share of settings~\cite{basu2026ice}.
+
+Bangla adds a further complication. Transformer models read text as subword pieces, and a Bangla word may be one piece under one tokenizer and several pieces under another, particularly for multilingual vocabularies~\cite{rust-etal-2021-good}. Attribution scores are computed per piece, while people read and act on words, so scores must be aggregated, and the choice of aggregation is rarely reported. Multilingual models have been found to give less faithful explanations than monolingual ones, a gap the authors linked to tokenization~\cite{zhao-aletras-2024-comparing}. Whether fragmentation itself harms attribution quality, however, cannot be settled with proxy metrics alone, because the proxies are affected by the same fragmentation.
+
+We therefore use ground truth. Following the shortcut protocol of Bastings et al.~\cite{bastings-etal-2022-will}, we plant a word that fully determines the label in part of the training data, confirm that each model relies on it, and measure whether attribution methods rank it first. Our contribution is to \emph{control fragmentation directly}. We select Bangla word pairs that are one piece in BanglaBERT~\cite{bhattacharjee-etal-2022-banglabert} and four pieces in XLM-R~\cite{conneau-etal-2020-unsupervised}, and add within-model contrasts with one-piece and four-piece words. This lets us ask three questions:
+\begin{itemize}
+\item \textbf{RQ1:} Does fragmentation lower how well attribution methods recover the planted word?
+\item \textbf{RQ2:} Does aggregating subword scores to word level close that gap, and is any closure real or an artefact of summing over more pieces?
+\item \textbf{RQ3:} Does a common proxy, AOPC comprehensiveness, rank methods the same way as ground truth, and does that agreement weaken under fragmentation?
+\end{itemize}
+We also introduce chance-corrected versions of the ground-truth metrics, since raw precision of a random ranking grows with the number of pieces and would otherwise favour fragmented words. All hypotheses, metrics, contrasts and decision rules were pre-registered before any test data was examined, and every later change is logged with its reason. \TODO{Add anonymised link to code, pre-registration and deviation log (e.g., anonymous.4open.science) for the review version.}
+
+\section{Related Work}
+\textbf{Faithfulness evaluation.} Faithfulness is commonly measured by removing the tokens an explanation marks as important and observing the change in prediction, as in ERASER's comprehensiveness and sufficiency~\cite{deyoung-etal-2020-eraser}. Retraining-based variants address the distribution shift that removal causes~\cite{hooker2019benchmark,madsen-etal-2022-evaluating}, and further work shows that the evaluation protocol itself can drive the outcome~\cite{ju-etal-2022-logic,rong22a,zaman-srivastava-2025-causal,basu2026ice}. Sanity checks have revealed attribution methods that are insensitive to the model they explain~\cite{adebayo2018sanity}, and attention weights in particular are debated as explanations~\cite{jain-wallace-2019-attention}. Ground-truth protocols avoid these problems by constructing models whose decision rule is known: Bastings et al.\ plant lexical shortcuts~\cite{geirhos2020shortcut} and find that popular method configurations can fail even on simple shortcuts~\cite{bastings-etal-2022-will}. We adopt this protocol and extend it to controlled tokenization.
+
+\textbf{Tokenization and multilinguality.} Tokenizer quality strongly influences the monolingual performance of multilingual models~\cite{rust-etal-2021-good}, and multilingual models have produced less faithful explanations than monolingual ones~\cite{zhao-aletras-2024-comparing}. Recent preprints study cross-lingual explanation quality~\cite{lostininterpretation2026}. These studies compare models whose tokenizers differ in many ways at once; we hold the words fixed and vary only how many pieces they become.
+
+\textbf{Explaining Bangla classifiers.} Attribution methods have been used to explain Bangla hate-speech detection~\cite{karim2021deephateexplainer}, but to our knowledge their faithfulness has not been tested against ground truth for Bangla, nor in relation to subword fragmentation.
+
+\section{Method}
+\subsection{Planted shortcuts with controlled fragmentation}
+We follow the shortcut protocol of~\cite{bastings-etal-2022-will}. Two shortcut words $w_{+}$ and $w_{-}$ are chosen. In a fraction $p$ of training examples, one of them is inserted at a random interior word boundary (never the first or last position), and the label is overwritten: $w_{+}\!\rightarrow\!1$, $w_{-}\!\rightarrow\!0$. The same examples and positions are used in every condition. A model trained on this data can learn to predict from the shortcut alone, and when it does, the shortcut word is the ground-truth explanation of its prediction.
+
+We control fragmentation, the number of subword pieces the shortcut word is split into, through word choice. Candidate words are taken from a different corpus (MASSIVE bn-BD~\cite{fitzgerald-etal-2023-massive}) and must not occur in the classification data. Within a pair, both words have the same number of pieces under both tokenizers and share no two-character prefix. This gives three conditions (Table~\ref{tab:conditions}): \texttt{cross}, whose words are one piece in BanglaBERT and four pieces in XLM-R; \texttt{bb\_high}, four pieces in BanglaBERT; and \texttt{xlmr\_low}, one piece in XLM-R. Three contrasts follow. The \emph{cross-tokenizer} contrast (primary) holds the words fixed and varies only the model. The two \emph{within-model} contrasts hold the model fixed and vary the words. Every selected word was reviewed by the authors as a real, label-neutral Bangla word.
+
+\begin{table}[t]
+\centering
+\caption{Shortcut conditions. Entries give the number of subword pieces of each planted word (English glosses shown).}
+\label{tab:conditions}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Condition & Words ($w_{+}$ / $w_{-}$) & BanglaBERT & XLM-R \\
+\midrule
+\texttt{cross} & `tweet' / `scheduled' & 1 & 4 \\
+\texttt{bb\_high} & `podcast' / `takeaway' & 4 & -- \\
+\texttt{xlmr\_low} & `email' / `weather' & -- & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Shortcut-reliance gate}
+A shortcut is ground truth only if the model uses it. Evaluation examples receive the \emph{conflicting} shortcut, i.e.\ the word associated with the label opposite to gold. Among examples a model classifies correctly without the shortcut, the \emph{flip rate} is the fraction whose prediction follows the inserted word. We require a flip rate of at least 0.90 in every run, and flip rates within 0.05 between the paired conditions of each contrast and seed, so that differences in attribution quality cannot be explained by differences in reliance. A fixed escalation (raising $p$ to 0.30, then raising training epochs) was pre-specified for all runs if the gate failed. Analyses use only \emph{reliant} examples (correct when clean, flipped by the shortcut), capped at 300 per run, where the model's prediction is the shortcut label.
+
+\subsection{Attribution methods and granularity}
+We compare five methods: a Random baseline; Attention (last layer, mean over heads, \texttt{[CLS]} row); InputXGradient; Integrated Gradients~\cite{sundararajan17a} with 50 steps and a padding baseline that keeps special tokens; and LIME~\cite{ribeiro2016why} over whitespace words with 500 samples. Gradient methods are computed with Captum~\cite{kokhlikyan2020captum} on the target logit. DeepLift~\cite{shrikumar17a} was excluded before any test data was seen, because on these Hugging Face models Captum's implementation produced scores almost identical to InputXGradient ($r=0.98$ and $0.94$), indicating that its propagation rules were not applied.
+
+Scores are evaluated at subword level and at word level, where word scores are the \emph{sum}, \emph{max} or \emph{mean} of the word's piece scores. LIME is natively word-level; at subword level each piece receives its word's score divided by the number of pieces.
+
+\subsection{Metrics}
+\textbf{Ground-truth recovery.} With $N$ units (pieces or words) in an example and $k$ ground-truth units ($k=1$ at word level, $k$ equal to the number of pieces at subword level), Precision@$k$ is the fraction of the top-$k$ units that belong to the shortcut word, and the normalised coverage rank is the rank at which all shortcut units are covered, divided by $N$~\cite{bastings-etal-2022-will}.
+
+\textbf{Chance correction.} Under a uniformly random ranking, $\mathbb{E}[\mathrm{P@}k]=k/N$ and the expected normalised coverage rank is $E_{\mathrm{rand}}=k(N+1)/(N(k+1))$. Both grow with $k$, so raw scores favour four-piece words even for a random explainer; in our validation runs the Random baseline's raw subword Precision@$k$ was 0.28 for four-piece words and 0.11 for one-piece words. We therefore use the chance-corrected scores
+\begin{align}
+\mathrm{cP@}k &= \frac{\mathrm{P@}k - k/N}{1 - k/N}, \\
+\mathrm{cCover} &= \frac{E_{\mathrm{rand}} - \mathrm{cover}/N}{E_{\mathrm{rand}} - k/N},
+\end{align}
+for which 1 is perfect, 0 is chance and negative values are worse than chance. Examples with $N\le k$ are excluded and counted. We verified by simulation that both scores average zero under random rankings. Raw scores are reported as secondary.
+
+\textbf{Proxy.} AOPC comprehensiveness removes the top 10\%, 20\% and 50\% of units by attribution and averages the drop in the target probability, reported relative to the Random baseline. Deletion is the primary operator; masking and zeroing embeddings are secondary.
+
+\section{Experimental Setup}
+\textbf{Data.} The primary data is BD-SHS~\cite{romim-etal-2022-bd}, a binary Bangla hate-speech dataset (40{,}138 / 5{,}005 / 4{,}992 train/validation/test examples after removing cross-split duplicates). Shortcut training uses a fixed, seeded 10{,}000-example subset with $p=0.20$. Each condition has 600 evaluation examples built from the test split, all at most 110 tokens after insertion under both tokenizers so that nothing is truncated. A secondary analysis without shortcuts uses BD-SHS and MASSIVE bn-BD~\cite{fitzgerald-etal-2023-massive} (11{,}201 / 1{,}925 / 2{,}790) to measure how far subword- and word-level evaluations disagree on real data.
+
+\textbf{Models and training.} We fine-tune \texttt{csebuetnlp/banglabert}~\cite{bhattacharjee-etal-2022-banglabert} and \texttt{xlm-roberta-base}~\cite{conneau-etal-2020-unsupervised} with identical settings (maximum length 128, batch size 32, AdamW, learning rate $2\times10^{-5}$, 3 epochs, mixed precision on a T4 GPU), without tuning on test data. The primary study has 2 models $\times$ 2 conditions $\times$ 5 seeds $=20$ runs; the secondary study has 12 runs (3 seeds).
+
+\textbf{Statistics and pre-registration.} Differences are estimated with a hierarchical bootstrap that resamples seeds and then examples ($B=10{,}000$, 95\% percentile intervals), with Holm correction across methods within each hypothesis. H1 holds if, for at least one non-random method, fragmentation lowers subword-level \cpk{} in the cross-tokenizer contrast and in at least one within-model contrast in the same direction. H2 holds if word-level aggregation reduces the fragmentation gap for at least one aggregation; if \emph{sum} closes the gap but \emph{mean} does not, we attribute the closure to sum inflation rather than better localisation. H3, agreement between ground-truth and AOPC method rankings (Kendall $\tau$), is secondary and reported descriptively if underpowered. All of this was fixed and committed before test data was built; all changes made since are listed in a public deviation log.
+
+\section{Results}
+\TODO{Fill from tables/REPORT.md produced by analyze\_phase4.py. Report every run, including failed gates.}
+
+\subsection{Reliance gate}
+\RESULT{flip-rate range per model and condition; whether the gate passed at $p=0.20$ or escalation was needed; clean accuracy}.
+
+\subsection{RQ1: Fragmentation and recovery}
+\RESULT{Table: subword-level \cpk{} (mean $\pm$ SD over seeds) per method and condition, with bootstrap CIs of the 1-piece minus fragmented difference for the three contrasts; state whether H1 is supported}.
+
+\subsection{RQ2: Word-level aggregation}
+\RESULT{Gap reduction for sum, max and mean; apply the pre-specified sum-inflation rule}.
+
+\subsection{RQ3: Does AOPC agree with ground truth?}
+\RESULT{Kendall $\tau$ between ground-truth and AOPC rankings per condition with CIs}.
+
+\subsection{Secondary: real data}
+\RESULT{Agreement between subword- and word-level method rankings on BD-SHS and MASSIVE; fertility vs disagreement}.
+
+\section{Discussion and Limitations}
+\RESULT{Interpretation of the main finding and practical recommendation for Bangla practitioners.}
+
+Our design trades realism for verifiability. Planted shortcuts are simple lexical rules, and a method that recovers them may still fail on the distributed features models use on natural data; the secondary analysis on real data only partly addresses this. Fragmentation is controlled with a small number of word pairs, so word-specific effects cannot be fully excluded; the within-model contrasts and the cross-tokenizer contrast are intended to rule out explanations based on a single model or a single word pair. We study two encoder models of base size, one binary task for the primary study, and five seeds, and we do not examine generative models. Finally, attention scores are taken from the last layer only.
+
+\section{Conclusion}
+\RESULT{One paragraph: answer to RQ1--RQ3 and what to use in practice.} We release code, the pre-registration and the deviation log to support replication and extension to other low-resource languages.
+
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
