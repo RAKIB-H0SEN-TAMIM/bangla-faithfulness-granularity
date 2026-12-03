@@ -35,6 +35,7 @@ python scripts/smoke_test.py --mode real --dataset bdshs --splits <splits dir> -
 Uses the **validation** split by default. The test split is untouched until Phase 4 (see the test-set firewall in §11 of the pre-registration). The numbers it prints are pipeline checks, not results.
 
 ## 4. Phase 4 full runs (only after Gate 3 is cleared). Resumable, with a checkpoint after every run
+**On Kaggle, use the ready-made notebooks in [`notebooks/`](notebooks/README.md)** (one primary and one secondary per account). They do steps (a)–(c) below and check the data hashes first.
 ```bash
 # (a) one-time: build the TEST eval sets (the test-set firewall opens here)
 python scripts/make_shortcut_data.py --splits <splits> --massive_dir <splits>/massive_bn --out <shortcut_dir> --eval_split test

@@ -175,7 +175,12 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--shard", default="1/1", help="i/n: run only every n-th run starting at i")
     ap.add_argument("--dry_run", action="store_true")
+    ap.add_argument("--epochs", type=int, default=CFG["epochs"],
+                    help="3 as pre-registered; 5 only as escalation step 2 (PREREGISTRATION §6), applied to ALL runs")
     a = ap.parse_args()
+    if a.epochs != CFG["epochs"]:
+        print(f"[ESCALATION] epochs {CFG['epochs']} -> {a.epochs} (PREREGISTRATION §6 step 2; log in DEVIATIONS.md)")
+        CFG["epochs"] = a.epochs
     if a.group == "primary" and not a.shortcut_dir:
         sys.exit("--shortcut_dir required for primary")
     if a.group == "secondary" and not a.splits:
