@@ -142,6 +142,14 @@ def main():
             h1 += blk
         for r, q in zip(h2, holm([r["p"] for r in h2])): r["p_holm"] = q; r["closes"] = bool(q < .05 and r["lo"] > 0)
         H1, H2 = pd.DataFrame(h1), pd.DataFrame(h2); save(H1, "T4_H1"); save(H2, "T5_H2")
+        # registered sensitivity analysis (v1.1 section 6): only examples that are reliant in both runs of the pair
+        rows = []
+        for n, (x, y) in CONTR.items():
+            for m in CONF:
+                w1, w2 = (sel(z_, m)[lambda d: d.gran == "subword"].set_index(["seed", "ex"]).cp_at_k for z_ in (x, y))
+                d = (w1 - w2).dropna(); D = {s_: h.to_numpy()[:, None] for s_, h in d.groupby(level="seed")}
+                r, _, _ = by_pairs([D], B, rng); rows.append(dict(contrast=n, method=m, **r, n=len(d)))
+        save(pd.DataFrame(rows), "T4b_H1_paired_sensitivity")
         ok = [m for m in CONF if (z := H1[H1.method == m].set_index("contrast").sig_pos)["cross_tokenizer"] and (z["within_banglabert"] or z["within_xlmr"])]
         print("H1:", "SUPPORTED " + str(ok) if ok else "NOT SUPPORTED", "| H2:", "SUPPORTED" if H2.closes.any() else "NOT SUPPORTED",
               "| sum inflation:", [(c, m) for (c, m), g in H2.groupby(["contrast", "method"]) if (q := g.set_index("agg").closes)["word_sum"] and not q["word_mean"]])
