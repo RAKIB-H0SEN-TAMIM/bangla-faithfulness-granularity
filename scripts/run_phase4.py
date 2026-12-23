@@ -37,6 +37,7 @@ CFG = dict(lr=2e-5, bs=32, epochs=3, max_len=128, ig_batch=10, lime_samples=500,
 N_ATTR = 300
 PRIMARY_SEEDS = [0, 1, 2, 3, 4]
 SECONDARY_SEEDS = [0, 1, 2]
+CONTROL_PAIRS = ["c1", "c2", "c3"]
 SEC_ATTR_SEED = 12345  # fixed sample of test examples, identical across models and seeds
 
 
@@ -45,6 +46,10 @@ def run_list(group):
         mc = {"banglabert": ["cross", "bb_high"], "xlmr": ["cross", "xlmr_low"]}
         return [dict(group=group, model=m, cond=c, seed=s, run_id=f"{m}_{c}_s{s}")
                 for s in PRIMARY_SEEDS for m, cs in mc.items() for c in cs]
+    if group == "control":  # v1.2 H1c. xlmr/c1/native is the primary run xlmr_xlmr_low (same words and data)
+        return [dict(group=group, model=m, cond=c, seg=g, seed=s, run_id=f"{m}_{c}_{g}_s{s}")
+                for s in PRIMARY_SEEDS for c in CONTROL_PAIRS for m in ["banglabert", "xlmr"]
+                for g in ["native", "split"] if (m, c, g) != ("xlmr", "c1", "native")]
     return [dict(group=group, model=m, dataset=d, seed=s, run_id=f"{m}_{d}_s{s}")
             for s in SECONDARY_SEEDS for d in ["bdshs", "massive_bn"] for m in ["banglabert", "xlmr"]]
 
@@ -83,12 +88,25 @@ def comp_rows(model, tok, ids, wid, words, S, y, p_full, base):
     return rows
 
 
+def piece_use(model, ids, gt, y, p_full):
+    """Which pieces of the shortcut word does the prediction depend on? Target probability after deleting the
+    whole word, after deleting only piece j, and after keeping only piece j (v1.2; never uses attributions)."""
+    gt = sorted(gt); var = [set(gt)] + [{g} for g in gt] + [set(gt) - {g} for g in gt]
+    E = st.emb(model, ids)[0]
+    P = st.probs_batch(model, [E[[p for p in range(len(ids)) if p not in d]] for d in var])[:, y].tolist()
+    n = len(gt); f = lambda xs: " ".join(f"{x:.4f}" for x in xs)
+    return {"p_full": float(p_full[y]), "p_no_word": P[0], "p_drop_one": f(P[1:1 + n]), "p_keep_one": f(P[1 + n:])}
+
+
 def run_primary(r, a, args, out_dir):
     tr = st.read_jsonl(os.path.join(a.shortcut_dir, f"train_{r['cond']}.jsonl"))
     ev_val = st.read_jsonl(os.path.join(a.shortcut_dir, f"eval_{r['cond']}_val.jsonl"))
     ev = st.read_jsonl(os.path.join(a.shortcut_dir, f"eval_{r['cond']}_test.jsonl"))
     st.set_seed(r["seed"])
     tok, model = load_model(r["model"], 2)
+    if r.get("seg") == "split":
+        ctl = json.load(open(os.path.join(a.shortcut_dir, "control.json")))["pairs"][r["cond"]]
+        tok = st.SplitTok(tok, ctl["forced"][r["model"]])
     t0 = time.time(); val_sc_acc = st.finetune(model, tok, list(tr), ev_val, args); t_train = time.time() - t0
     model.float().eval()
     p_sc = st.predict(model, tok, [x["text"] for x in ev], args.max_len)
@@ -98,14 +116,15 @@ def run_primary(r, a, args, out_dir):
     reliant = [x for x, s in eligible if s == x["label"]]
     rate = len(reliant) / max(1, len(eligible))
     pieces = len(tok(ev[0]["sc_word"], add_special_tokens=False)["input_ids"])
-    rel = {"run_id": r["run_id"], "model": r["model"], "cond": r["cond"], "seed": r["seed"], "pieces": pieces,
+    rel = {"run_id": r["run_id"], "model": r["model"], "cond": r["cond"], "seg": r.get("seg", "native"),
+           "seed": r["seed"], "pieces": pieces,
            "reliance": rate, "n_eval": len(ev), "n_eligible": len(eligible), "n_reliant": len(reliant),
            "clean_test_acc": clean_acc, "val_shortcut_acc": val_sc_acc, "gate_pass": rate >= 0.90}
     json.dump(rel, open(os.path.join(out_dir, "reliance.json"), "w"), indent=1)
     print(f"   reliance {rate:.3f} ({len(reliant)}/{len(eligible)}) | clean test acc {clean_acc:.3f} | "
           f"pieces {pieces} | train {t_train/60:.1f} min")
     lime_exp = lime_explainer(2, r["seed"]); rng = np.random.default_rng(r["seed"])
-    gt_rows, cp_rows = [], []
+    gt_rows, cp_rows, pc_rows = [], [], []
     t0 = time.time()
     for i, ex in enumerate(reliant[:N_ATTR]):
         ids, wid, words = st.encode(tok, ex["text"], args.max_len)
@@ -115,7 +134,9 @@ def run_primary(r, a, args, out_dir):
         y = ex["label"]
         p_full = st.probs_batch(model, [st.emb(model, ids)[0]])[0]
         S, _ = st.attribute_all(model, tok, ids, wid, words, y, lime_exp, args, rng)
-        base = {"run_id": r["run_id"], "model": r["model"], "cond": r["cond"], "seed": r["seed"], "ex": ex["id"]}
+        base = {"run_id": r["run_id"], "model": r["model"], "cond": r["cond"], "seg": r.get("seg", "native"),
+                "seed": r["seed"], "ex": ex["id"]}
+        pc_rows.append({**base, "pieces": len(gt_pos), **piece_use(model, ids, gt_pos, y, p_full)})
         for meth, sc in S.items():
             if sc is None:
                 continue
@@ -128,6 +149,7 @@ def run_primary(r, a, args, out_dir):
             print(f"   ex {i}/{min(len(reliant), N_ATTR)}  {(time.time()-t0)/60:.1f} min")
     pd.DataFrame(gt_rows).to_csv(os.path.join(out_dir, "gt_metrics.csv.gz"), index=False)
     pd.DataFrame(cp_rows).to_csv(os.path.join(out_dir, "comp.csv.gz"), index=False)
+    pd.DataFrame(pc_rows).to_csv(os.path.join(out_dir, "pieces.csv.gz"), index=False)
     del model; torch.cuda.empty_cache() if st.DEV == "cuda" else None
     return {"train_min": t_train / 60, "attr_eval_min": (time.time() - t0) / 60, **rel}
 
@@ -170,26 +192,31 @@ def run_secondary(r, a, args, out_dir):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--group", required=True, choices=["primary", "secondary"])
+    ap.add_argument("--group", required=True, choices=["primary", "control", "secondary"])
     ap.add_argument("--shortcut_dir"); ap.add_argument("--splits")
     ap.add_argument("--out", required=True)
     ap.add_argument("--shard", default="1/1", help="i/n: run only every n-th run starting at i")
     ap.add_argument("--dry_run", action="store_true")
     ap.add_argument("--epochs", type=int, default=CFG["epochs"],
                     help="3 as pre-registered; 5 only as escalation step 2 (PREREGISTRATION §6), applied to ALL runs")
+    ap.add_argument("--max_hours", type=float, default=1e9, help="start no new run after this many hours")
+    ap.add_argument("--tiny", action="store_true", help="pipeline check: point --shortcut_dir at a folder of tiny files")
     a = ap.parse_args()
     if a.epochs != CFG["epochs"]:
         print(f"[ESCALATION] epochs {CFG['epochs']} -> {a.epochs} (PREREGISTRATION §6 step 2; log in DEVIATIONS.md)")
         CFG["epochs"] = a.epochs
-    if a.group == "primary" and not a.shortcut_dir:
-        sys.exit("--shortcut_dir required for primary")
+    if a.group != "secondary" and not a.shortcut_dir:
+        sys.exit("--shortcut_dir required for primary and control")
     if a.group == "secondary" and not a.splits:
         sys.exit("--splits required for secondary")
-    if a.group == "primary":
-        for c in ["cross", "bb_high", "xlmr_low"]:
+    if a.group != "secondary":
+        for c in ["cross", "bb_high", "xlmr_low"] if a.group == "primary" else CONTROL_PAIRS:
             if not os.path.exists(os.path.join(a.shortcut_dir, f"eval_{c}_test.jsonl")):
                 sys.exit(f"missing eval_{c}_test.jsonl — build it with make_shortcut_data.py --eval_split test "
                          f"(Phase 4 only, after the prereg commit)")
+    if a.tiny:  # CPU pipeline check on VALIDATION data only; the numbers mean nothing
+        global N_ATTR
+        N_ATTR = 3; CFG.update(epochs=1, lime_samples=20)
     i, n = map(int, a.shard.split("/"))
     runs = run_list(a.group)[i - 1::n]
     args = types.SimpleNamespace(**CFG)
@@ -200,11 +227,14 @@ def main():
         for r in todo:
             print("  ", r["run_id"])
         return
+    t_start = time.time()
     for r in todo:
+        if time.time() - t_start > a.max_hours * 3600:
+            print("[STOP] time limit reached; rerun with the finished runs attached to continue"); return
         out_dir = os.path.join(root, r["run_id"]); os.makedirs(out_dir, exist_ok=True)
         print(f"\n=== {r['run_id']}  ({datetime.now(BST):%Y-%m-%d %H:%M} BST)")
         t0 = time.time()
-        info = run_primary(r, a, args, out_dir) if a.group == "primary" else run_secondary(r, a, args, out_dir)
+        info = run_secondary(r, a, args, out_dir) if a.group == "secondary" else run_primary(r, a, args, out_dir)
         info.update({"run_id": r["run_id"], "finished_bst": f"{datetime.now(BST):%Y-%m-%d %H:%M}",
                      "gpu": torch.cuda.get_device_name(0) if st.DEV == "cuda" else "cpu",
                      "host": socket.gethostname(), "total_min": (time.time() - t0) / 60, "cfg": CFG})

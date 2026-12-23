@@ -51,6 +51,43 @@ def encode(tok, text, max_len):
     return enc["input_ids"], wid, words[:n_words]
 
 
+class SplitTok:
+    """Wraps a fast tokenizer and replaces chosen one-piece vocabulary ids by a fixed sequence of piece ids, as if
+    the whole-word entry were missing from the vocabulary (PREREGISTRATION v1.2, same-word control)."""
+    def __init__(self, tok, forced):
+        self.tok = tok
+        self.map = {}
+        for w, pcs in forced.items():
+            src = tok(w, add_special_tokens=False)["input_ids"]; dst = tok.convert_tokens_to_ids(pcs)
+            assert len(src) == 1 and tok.unk_token_id not in dst, (w, pcs)
+            self.map[src[0]] = dst
+        self.pad_token_id, self.mask_token_id = tok.pad_token_id, tok.mask_token_id
+
+    def _expand(self, ids, wid, max_length):
+        a, b = [], []
+        for i, w in zip(ids, wid):
+            r = self.map.get(i, [i]); a += r; b += [w] * len(r)
+        if max_length and len(a) > max_length:  # keep the closing special token
+            a, b = a[:max_length - 1] + a[-1:], b[:max_length - 1] + b[-1:]
+        return a, b
+
+    def __call__(self, text, truncation=False, max_length=None, padding=False, return_tensors=None,
+                 is_split_into_words=False, add_special_tokens=True):
+        from transformers import BatchEncoding
+        single = isinstance(text, str) or (is_split_into_words and (not text or isinstance(text[0], str)))
+        enc = self.tok([text] if single else text, is_split_into_words=is_split_into_words,
+                       add_special_tokens=add_special_tokens)
+        pairs = [self._expand(enc["input_ids"][j], enc.word_ids(j), max_length if truncation else None)
+                 for j in range(len(enc["input_ids"]))]
+        if single:
+            out = BatchEncoding({"input_ids": pairs[0][0]}); wid = pairs[0][1]
+            out.word_ids = lambda i=0: wid
+            return out
+        if not padding:
+            return BatchEncoding({"input_ids": [p[0] for p in pairs]})
+        return self.tok.pad({"input_ids": [p[0] for p in pairs]}, return_tensors=return_tensors)
+
+
 # ------------------------------------------------------------------ training (smoke only)
 def finetune(model, tok, train, val, args):
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr)
@@ -179,7 +216,9 @@ def unit_scores(method, scores, wid, n_words):
     if not content or not kept:
         return out
     if method == "LIME":  # scores are word-level, indexed by whitespace word position
-        out["subword"] = (np.array([scores[wid[p]] / len(by_word[wid[p]]) for p in content]), [[p] for p in content])
+        # v1.2: the word's score is COPIED to its pieces (it used to be divided by their number, which pushed
+        # multi-piece words down the ranking whatever the explanation said). LIME is not part of H1/H2.
+        out["subword"] = (np.array([scores[wid[p]] for p in content]), [[p] for p in content])
         w = np.array([scores[j] for j in kept])
         out["word_sum"] = out["word_max"] = out["word_mean"] = (w, groups)  # LIME is natively word-level
         return out
@@ -226,7 +265,9 @@ def gt_metrics(us, groups, gt_pos):
     p_at_k = len(set(order[:k]) & set(gt_units)) / k
     rank_of = {u: r + 1 for r, u in enumerate(order)}
     cover = max(rank_of[u] for u in gt_units)
-    out = {"p_at_k": p_at_k, "k": k, "N": N, "cover_rank": cover, "norm_rank": cover / N}
+    out = {"p_at_k": p_at_k, "k": k, "N": N, "cover_rank": cover, "norm_rank": cover / N,
+           "first_rank": min(rank_of[u] for u in gt_units),               # best-ranked piece of the shortcut word
+           "gt_ranks": " ".join(str(rank_of[u]) for u in gt_units)}      # rank of each piece, in reading order
     # v1.1 chance correction (PREREGISTRATION §8). Under a uniformly random ranking of N units with
     # k ground-truth units: E[P@k] = k/N; E[max rank of the k GT units] = k(N+1)/(k+1), so the
     # normalized expectation is E_rand = k(N+1)/(N(k+1)). Best possible normalized cover = k/N.

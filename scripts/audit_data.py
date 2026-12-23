@@ -248,6 +248,9 @@ def main():
     ap.add_argument("--bdshs_text_col"); ap.add_argument("--bdshs_label_col")
     ap.add_argument("--out", default="data/splits")
     ap.add_argument("--skip_fertility", action="store_true")
+    ap.add_argument("--frozen_removed_log", help="replay the committed removed_log.csv instead of searching for "
+                    "duplicates again. MinHash LSH is approximate, so different library builds return slightly "
+                    "different near-duplicates; replaying rebuilds the locked splits exactly (DEVIATIONS.md, 2026-12-23)")
     a = ap.parse_args()
     normalize = get_normalizer()
     log_rows, summary = [], {}
@@ -264,7 +267,14 @@ def main():
             for i in df[empty]["id"]:
                 log_rows.append((name, s, i, "empty after masking/normalization", ""))
             splits[s] = df[~empty].reset_index(drop=True)
-        splits, conflicts = audit(name, splits, log_rows)
+        if a.frozen_removed_log:
+            fr = pd.read_csv(a.frozen_removed_log, dtype=str, keep_default_na=False)
+            fr = fr[(fr.dataset == name) & ~fr.reason.str.startswith("empty")]
+            log_rows += list(fr[["dataset", "split", "id", "reason", "matched_id"]].itertuples(index=False, name=None))
+            splits = {s: df[~df["id"].isin(set(fr.id))].reset_index(drop=True) for s, df in splits.items()}
+            conflicts = -1  # not recomputed when replaying; see audit_summary.json in the repo
+        else:
+            splits, conflicts = audit(name, splits, log_rows)
 
         labels = sorted(set().union(*[set(df["label"]) for df in splits.values()]))
         lmap = {l: i for i, l in enumerate(labels)}
