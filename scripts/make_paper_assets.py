@@ -50,7 +50,7 @@ for x, t, ti in [(ax[0], "C1_H1c_cPk", "Loss in cP@k (all pieces ranked on top)"
         for c, o in zip(mk, [.22, .22, .22]): x.plot(r[c], y - o, mk[c], ms=3.6, mfc="white", mec="#777", mew=.7, zorder=2)
         x.plot([r.lo, r.hi], [y + .12] * 2, color=col[key[0]], lw=2, zorder=3, solid_capstyle="butt"); x.plot(r.est, y + .12, "D" if key[0] == "xlmr" else "o", ms=5.5, color=col[key[0]], zorder=4)
     x.set_title(ti, loc="left"); x.set_xlabel("one piece − four pieces"); x.margins(x=.05); x.grid(axis="x", color="#E3E3E3", lw=.5); x.set_axisbelow(True)
-ax[0].set_yticks(list(Y.values()), [k.replace("InputXGrad", "I×G") for _, k in Y]); ax[0].tick_params(axis="y", length=0); ax[0].set_ylim(min(Y.values()) - .7, 1.15)
+ax[0].set_yticks(list(Y.values()), [k.replace("InputXGrad", "I×G") for _, k in Y]); [x.tick_params(axis="y", length=0) for x in ax]; ax[0].set_ylim(min(Y.values()) - .7, 1.15)
 for i, m in enumerate(MD): ax[0].text(-.02, -(i * 4.8) + .75, MD[m], transform=ax[0].get_yaxis_transform(), ha="right", va="center", color=col[m], weight="bold")
 h = [plt.Line2D([], [], color="#444", marker="o", lw=2, ms=5, label="mean of 3 word pairs, 95% CI")] + [plt.Line2D([], [], ls="", marker=v, ms=4, mfc="white", mec="#777", label=f"pair {c}") for c, v in mk.items()] + [plt.Rectangle((0, 0), 1, 1, color="#EDEDED", label="negligible (±0.10)")]
 fig.legend(handles=h, loc="outside lower center", ncols=5, frameon=False, handletextpad=.4, columnspacing=1.2)
