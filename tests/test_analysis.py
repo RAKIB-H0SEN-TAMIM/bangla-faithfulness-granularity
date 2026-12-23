@@ -43,4 +43,5 @@ with tempfile.TemporaryDirectory() as T:
     r = rd("T2_cp_at_k"); assert r.Random.str.split("±").str[0].astype(float).abs().max() < .12
     u = rd("C7_method_vs_piece_use"); assert (u[u.method == "Attention"].best_ranked_piece_suffices > .95).all()
     assert (rd("C6_piece_use").suf1 == 1).all() and (rd("C6_piece_use").suf2 == 0).all()
+    if len(sys.argv) > 1: open(sys.argv[1], "w").write(o.stdout)   # keep a synthetic log for testing make_paper_assets.py
     print("all planted effects recovered"); print("GATE" in o.stdout, len(o.stdout))

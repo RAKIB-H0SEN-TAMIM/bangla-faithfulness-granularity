@@ -6,7 +6,7 @@ scripts/analyze_v12.py — statistics for PREREGISTRATION v1.1 + amendment v1.2.
 Finds every <...>/<group>/<run_id>/DONE.json below the given dirs. Every table is computed from run files.
 Bootstrap: seeds are resampled, then examples within each drawn seed; percentile 95% CI; two-sided p floored at 2/B.
 """
-import argparse, glob, json, os, sys
+import argparse, glob, hashlib, json, os, sys
 import numpy as np, pandas as pd
 from scipy.stats import kendalltau, spearmanr
 
@@ -93,9 +93,10 @@ def main():
                 except (pd.errors.EmptyDataError, FileNotFoundError): print("[WARN] empty or missing", g, rid, f)
         return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
-    def save(df, name, nd=4):
+    def save(df, name, nd=3):
         df.to_csv(os.path.join(a.out, name + ".csv"), index=False)
-        print(f"\n@@ {name}\n" + df.round(nd).to_csv(index=False).strip(), flush=True)
+        txt = df.round(nd).to_csv(index=False).strip()   # the md5 lets a table copied from the log be checked exactly
+        print(f"\n@@ {name} md5={hashlib.md5(txt.encode()).hexdigest()}\n{txt}", flush=True)
 
     rel = pd.DataFrame([json.load(open(os.path.join(r, "reliance.json"))) | {"group": g} for (g, _), r in sorted(runs.items()) if g != "secondary"])
     gt = pd.concat([rd("primary", "gt_metrics.csv.gz").assign(group="primary"), rd("control", "gt_metrics.csv.gz").assign(group="control")], ignore_index=True)
