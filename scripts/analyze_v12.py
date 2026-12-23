@@ -73,12 +73,17 @@ def verdict(r, same_sign):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--results", nargs="+", required=True); ap.add_argument("--out", required=True)
-    ap.add_argument("--B", type=int, default=10000); ap.add_argument("--seed", type=int, default=2026); a = ap.parse_args()
+    ap.add_argument("--B", type=int, default=10000); ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--min_clean", type=float, default=0.0, help="sensitivity: drop primary/control runs with lower clean test accuracy"); a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True); rng = np.random.default_rng(a.seed); B = a.B
     runs = {}
     for d in a.results:
         for p in glob.glob(os.path.join(d, "**", "DONE.json"), recursive=True):
             r = os.path.dirname(p); runs.setdefault((os.path.basename(os.path.dirname(r)), os.path.basename(r)), r)
+
+    if a.min_clean:
+        bad = [k for k, r in runs.items() if k[0] != "secondary" and json.load(open(os.path.join(r, "reliance.json")))["clean_test_acc"] < a.min_clean]
+        print("dropped for low clean accuracy:", bad); [runs.pop(k) for k in bad]
 
     def rd(group, f):
         out = []
