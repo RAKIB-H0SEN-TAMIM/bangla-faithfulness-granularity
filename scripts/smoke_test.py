@@ -174,6 +174,10 @@ def attribute_all(model, tok, ids, wid, words, target, lime_explainer, args, rng
     timed("Attention", attn)
     timed("InputXGrad", lambda: InputXGradient(wrap).attribute(x, target=target, additional_forward_args=(m,))
           .sum(-1)[0].detach().cpu().numpy())
+    def gradl2():  # L2 norm of the gradient of the target logit w.r.t. each embedding (Bastings et al., 2022: Grad-L2)
+        g = torch.autograd.grad(wrap(x, m)[0, target], x)[0]
+        return g.norm(dim=-1)[0].detach().cpu().numpy()
+    timed("GradL2", gradl2)
     timed("IG", lambda: IntegratedGradients(wrap).attribute(
         x, baselines=base, target=target, additional_forward_args=(m,), n_steps=50,
         internal_batch_size=args.ig_batch).sum(-1)[0].detach().cpu().numpy())

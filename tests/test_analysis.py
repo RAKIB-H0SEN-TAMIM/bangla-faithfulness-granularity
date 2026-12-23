@@ -8,7 +8,7 @@ def ex_rows(base, k, eff):   # eff[method] = (score bonus on shortcut pieces, nu
     nw = int(rng.integers(8, 20)); wid = []; pos = int(rng.integers(1, nw - 1))
     for w in range(nw): wid += [w] * (k if w == pos else int(rng.integers(1, 4)))
     gt = {p for p, w in enumerate(wid) if w == pos}; g, c = [], []
-    for m in ["Random", "Random_B", "Attention", "InputXGrad", "IG", "LIME"]:
+    for m in ["Random", "Random_B", "Attention", "GradL2", "InputXGrad", "IG", "LIME"]:
         if m == "LIME": s = rng.random(nw); s[pos] += 2
         else:
             s = rng.random(len(wid)); b, n = eff.get(m, (0, 0)); s[sorted(gt)[:n or k]] += b
@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as T:
         for r in rp.run_list(grp):
             seg = r.get("seg", "native"); k = pcs[(r["model"], r["cond"])] if grp == "primary" else (4 if seg == "split" else 1)
             # planted: IG always perfect; Attention hits only the first of four pieces (spread); InputXGrad finds nothing once split (miss)
-            eff = {"IG": (2, 0), "Attention": (2, 1 if k == 4 else 0), "InputXGrad": (0, 0) if k == 4 else (2, 0)}
+            eff = {"IG": (2, 0), "GradL2": (2, 0), "Attention": (2, 1 if k == 4 else 0), "InputXGrad": (0, 0) if k == 4 else (2, 0)}
             d = f"{T}/{grp}/{r['run_id']}"; os.makedirs(d); G, C, Pc = [], [], []
             for e in range(60):
                 g, c, p = ex_rows(dict(run_id=r["run_id"], model=r["model"], cond=r["cond"], seg=seg, seed=r["seed"], ex=f"e{e}"), k, eff); G += g; C += c; Pc.append(p)

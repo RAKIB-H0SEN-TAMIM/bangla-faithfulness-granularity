@@ -10,8 +10,8 @@ import argparse, glob, json, os, sys
 import numpy as np, pandas as pd
 from scipy.stats import kendalltau, spearmanr
 
-CONF = ["Attention", "InputXGrad", "IG"]
-ALL5 = CONF + ["LIME", "Random"]
+CONF = ["Attention", "GradL2", "InputXGrad", "IG"]
+ALL5 = CONF + ["LIME", "Random"]; NM = len(ALL5)
 AGG = ["word_sum", "word_max", "word_mean"]
 GR = ["subword"] + AGG
 CONTR = {"cross_tokenizer": (("banglabert", "cross"), ("xlmr", "cross")),
@@ -213,7 +213,7 @@ def main():
         ao = ao.sub(ao["Random"], axis=0)
         g5 = gt[gt.method.isin(ALL5)].pivot_table(index=["group", "model", "cond", "seg", "seed", "ex", "gran"], columns="method", values="cp_at_k")
         J = g5[ALL5].join(ao[ALL5], rsuffix="_ao").dropna(); means = J.groupby(level=["group", "cond", "model", "seg", "gran"]).mean()
-        tau = lambda M: np.array([kendalltau(r[:5], r[5:])[0] for r in M])
+        tau = lambda M: np.array([kendalltau(r[:NM], r[NM:])[0] for r in M])
         BT = max(1000, B // 5); rows = []; bank = {}
         for key in means.index:
             g, c, m, sg, gr = key; X = J.xs((g, m, c, sg), level=[0, 1, 2, 3]).xs(gr, level="gran")
@@ -247,7 +247,7 @@ def main():
             for g in AGG:
                 W = h.xs("subword", level="gran").join(h.xs(g, level="gran"), rsuffix="_w").dropna()
                 D = {s: x.to_numpy() for s, x in W.groupby(level="seed")}; seeds = sorted(D); BT = max(1000, B // 5)
-                t4 = lambda M: np.array([kendalltau(r[:4], r[4:])[0] for r in M]); st = t4(boot(D, seeds, draw_seeds(seeds, BT, rng), rng))
+                t4 = lambda M: np.array([kendalltau(r[:NM - 1], r[NM - 1:])[0] for r in M]); st = t4(boot(D, seeds, draw_seeds(seeds, BT, rng), rng))
                 rows.append(dict(model=m, dataset=d, agg=g, tau=t4(W.mean().to_numpy()[None])[0], lo=np.nanpercentile(st, 2.5), hi=np.nanpercentile(st, 97.5)))
                 if g == "word_sum":
                     t = t4(W.to_numpy()); fr.append(pd.DataFrame(dict(model=m, dataset=d, ex=W.index.get_level_values("ex"), dis=1 - np.nan_to_num(t), fert=fe.loc[m, d].reindex(W.index).to_numpy())))
