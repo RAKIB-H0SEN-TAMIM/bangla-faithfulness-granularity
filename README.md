@@ -34,22 +34,22 @@ python scripts/smoke_test.py --mode real --dataset bdshs --splits <splits dir> -
 ```
 Uses the **validation** split by default. The test split is untouched until Phase 4 (see the test-set firewall in §11 of the pre-registration). The numbers it prints are pipeline checks, not results.
 
-## 4. Phase 4 full runs (only after Gate 3 is cleared). Resumable, with a checkpoint after every run
-**On Kaggle, use the ready-made notebooks in [`notebooks/`](notebooks/README.md)** (one primary and one secondary per account). They do steps (a)–(c) below and check the data hashes first.
+## 4. Full runs (v1.2)
+**On Kaggle (2 x T4), use the notebooks in [`notebooks/`](notebooks/README.md).** They contain the code, rebuild the data and stop if a data hash differs. By hand:
 ```bash
-# (a) one-time: build the TEST eval sets (the test-set firewall opens here)
+python scripts/audit_data.py --bdshs_dir <BD-SHS dir> --out <splits> --skip_fertility --frozen_removed_log data/splits/removed_log.csv
 python scripts/make_shortcut_data.py --splits <splits> --massive_dir <splits>/massive_bn --out <shortcut_dir> --eval_split test
-# (b) PRIMARY: 20 runs = 2 models x 2 conditions x 5 seeds. Split across members with --shard i/3
-python scripts/run_phase4.py --group primary   --shortcut_dir <shortcut_dir> --out <drive>/results/phase4 --shard 1/3
-# (c) SECONDARY: 12 runs = 2 models x 2 datasets x 3 seeds
-python scripts/run_phase4.py --group secondary --splits <splits> --out <drive>/results/phase4 --shard 1/3
-# (d) statistics + tables + REPORT.md (point at every member's results dir)
-python scripts/analyze_phase4.py --results <dir1> <dir2> <dir3> --out <drive>/results/phase4/tables
+python scripts/make_control_data.py --splits <splits> --shortcut_dir <shortcut_dir> --eval_splits val,test
+python scripts/run_phase4.py --group primary   --shortcut_dir <shortcut_dir> --splits <splits> --out <out>   # 20 runs
+python scripts/run_phase4.py --group control   --shortcut_dir <shortcut_dir> --splits <splits> --out <out>   # 55 runs
+python scripts/run_phase4.py --group secondary --shortcut_dir <shortcut_dir> --splits <splits> --out <out>   # 12 runs
+# statistics, then the paper's tables and figure
+python scripts/analyze_v12.py --results <out> --out <tables> > results/log_main.txt
+python scripts/analyze_v12.py --results <out> --out <tables_sens> --min_clean 0.55 > results/log_sens.txt
+python scripts/make_paper_assets.py --log results/log_main.txt --out paper_blp
 ```
-- Each run writes its own folder and finishes with `DONE.json`.
-- After a Colab disconnect, rerun the same command; finished runs are skipped.
-- `--dry_run` lists the runs still to do.
-- If the reliance gate fails, apply the PRE-SPECIFIED escalation in PREREGISTRATION §6 to **all** runs.
+The logs of the reported analysis are in `results/`. The plan is `PREREGISTRATION.md` (v1.1) with `PREREGISTRATION_v1.2.md`; all changes are in `DEVIATIONS.md`.
+Runs resume after an interruption: finished runs are skipped.
 
 ## Layout
 See [`docs/REPO_SKELETON.md`](docs/REPO_SKELETON.md).

@@ -6,7 +6,7 @@ Amends `PREREGISTRATION.md` v1.1, which stays unchanged. Everything not mentione
 (Kaggle, `p1-phase4-primary-shard1of3`, version 1) stopped after 209 s at the split-hash check, before the test evaluation
 sets were built and before any model was trained. This statement rests on that run's log; no other Phase 4 run is known.
 
-**Approval.** Adopted on 2026-12-23 under R. H. Tamim's instruction to proceed without further confirmation.
+**Approval.** Adopted on 2026-12-23 under the first author's instruction to proceed without further confirmation.
 Supervisor sign-off is still pending, for v1.0 and for this amendment.
 
 ## A. LIME leaves H1 and H2
