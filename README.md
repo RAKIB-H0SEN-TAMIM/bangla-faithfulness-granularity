@@ -48,7 +48,7 @@ python scripts/analyze_v12.py --results <out> --out <tables> > results/log_main.
 python scripts/analyze_v12.py --results <out> --out <tables_sens> --min_clean 0.55 > results/log_sens.txt
 python scripts/make_paper_assets.py --log results/log_main.txt --out paper_blp
 ```
-The logs of the reported analysis are in `results/`. The plan is `PREREGISTRATION.md` (v1.1) with `PREREGISTRATION_v1.2.md`; all changes are in `DEVIATIONS.md`.
+The analysis logs and the paper source will be added when the paper is released. The plan is `PREREGISTRATION.md` (v1.1) with `PREREGISTRATION_v1.2.md`; all changes are in `DEVIATIONS.md`.
 Runs resume after an interruption: finished runs are skipped.
 
 ## Layout
