@@ -1,6 +1,11 @@
-# Do Explanations Find What the Model Uses? Ground-Truth Shortcuts and Controlled Subword Fragmentation in Bangla Text Classifiers
+# Does splitting a word hide it? Ground-truth tests of subword tokenization and word-level feature attribution
 
-The research code for P1. The evaluation plan is pre-registered in [`PREREGISTRATION.md`](PREREGISTRATION.md), and any changes to it are logged in [`DEVIATIONS.md`](DEVIATIONS.md).
+Code, planted words, plans and result tables of two studies. The texts of the data sets are not included.
+
+- **Study 1:** three Bangla word pairs in BanglaBERT and XLM-R. Plan: [`PREREGISTRATION.md`](PREREGISTRATION.md) (v1.1) with [`PREREGISTRATION_v1.2.md`](PREREGISTRATION_v1.2.md). Sections 1 to 4 below.
+- **Study 2:** eight new word pairs, four models, eight languages, texts without a planted word, and a word score corrected for the number of pieces. Plan: [`PREREGISTRATION_v2.0.md`](PREREGISTRATION_v2.0.md). Section 5 below.
+
+All changes to the plans are logged in [`DEVIATIONS.md`](DEVIATIONS.md).
 
 ## Setup (Colab / Kaggle)
 ```bash
@@ -48,8 +53,23 @@ python scripts/analyze_v12.py --results <out> --out <tables> > results/log_main.
 python scripts/analyze_v12.py --results <out> --out <tables_sens> --min_clean 0.55 > results/log_sens.txt
 python scripts/make_paper_assets.py --log results/log_main.txt --out paper_blp
 ```
-The analysis logs and the paper source will be added when the paper is released. The plan is `PREREGISTRATION.md` (v1.1) with `PREREGISTRATION_v1.2.md`; all changes are in `DEVIATIONS.md`.
+The logs of the reported analysis are in `results/`. The plan is `PREREGISTRATION.md` (v1.1) with `PREREGISTRATION_v1.2.md`; all changes are in `DEVIATIONS.md`.
 Runs resume after an interruption: finished runs are skipped.
+
+## 5. Study 2 (v2.0)
+The planted words and their forced splits are in `data/study2/study2.json`. `make_study2_data.py` also needs `pip install wordfreq`.
+```bash
+# after sections 1 and 2 (splits and shortcut data with --eval_split test)
+python scripts/make_study2_data.py --splits <splits> --out <s2> --frozen data/study2/study2.json
+python scripts/run_study2.py --group words --study2_dir <s2> --shortcut_dir <shortcut_dir> --splits <splits> --out <out>
+#   groups: dev, words, dose, models, lang, real; finished runs are skipped
+python scripts/analyze_study2.py --results <out> > results/log_study2.txt
+python scripts/make_journal_assets.py --log results/log_study2_part1.txt results/log_study2_part2.txt --study2 data/study2/study2.json --out <dir>
+python tests/test_study2.py && python tests/test_analyze_study2.py
+```
+- `scripts/aggregation.py`: word scores (sum, maximum, mean, and the score based on Fisher's method). `scripts/dev_calibration.py`: how that score was chosen on validation runs.
+- `results/log_study2_part1.txt`: word pairs and number of pieces. `results/log_study2_part2.txt`: MuRIL, languages, texts without a planted word, deletion test. Every table carries an MD5 checksum.
+- **Interim:** the runs with BLOOM-560m are not finished. The corrected p-values for MuRIL in part 2 change when they are added.
 
 ## Layout
 See [`docs/REPO_SKELETON.md`](docs/REPO_SKELETON.md).
