@@ -34,6 +34,8 @@ def effects(t1, t2, out):
 effects("J1_split_cpk", "J2_split_chit", "tab_s2_effects.tex"); effects("J7_models_cpk", "J7_models_chit", "tab_s2_models.tex")
 
 # levels of every score, one- and four-piece words
+if "C_models_levels" in T: T["J_levels"] = pd.concat([T["J_levels"], T["C_models_levels"].assign(group="models", data="bdshs")], ignore_index=True)
+if "C_lang_levels" in T: T["J_levels"] = pd.concat([T["J_levels"], T["C_lang_levels"].assign(group="lang", data="mean", model="xlmr")], ignore_index=True)
 def levels(group, models, out, data="bdshs", rows=M):
     d = T["J_levels"]; d = d[(d.group == group) & (d.data == data)]
     if not len(d): return
@@ -45,6 +47,7 @@ def levels(group, models, out, data="bdshs", rows=M):
             L.append(" & ".join([MD[m] if i == 0 else "", NM[k], f(x.cpk), f(y.cpk), f(y.chit)] + [f(x[g]) for g in AG] + [f(y[g]) for g in AG]) + " \\\\")
     w(out, L)
 levels("words", ["banglabert", "xlmr"], "tab_s2_levels.tex", rows=M + ["IG_zero", "IG_mask", "Rollout"]); levels("models", [m for m in ("muril", "bloom") if m in set(T["J_levels"].model)], "tab_s2_levels_models.tex")
+if "C_lang_levels" in T: levels("lang", ["xlmr"], "tab_s2_levels_lang.tex", data="mean")
 
 # word scores: worst case of one and four pieces, and bias on texts with no planted word
 B = T["J12_null_bias"]; W = T["J4_worst_levels"].set_index(["model", "method"]); L = []

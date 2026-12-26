@@ -68,8 +68,7 @@ python scripts/make_journal_assets.py --log results/log_study2_part1.txt results
 python tests/test_study2.py && python tests/test_analyze_study2.py
 ```
 - `scripts/aggregation.py`: word scores (sum, maximum, mean, and the score based on Fisher's method). `scripts/dev_calibration.py`: how that score was chosen on validation runs.
-- `results/log_study2_part1.txt`: word pairs and number of pieces. `results/log_study2_part2.txt`: MuRIL, languages, texts without a planted word, deletion test. Every table carries an MD5 checksum.
-- **Interim:** the runs with BLOOM-560m are not finished. The corrected p-values for MuRIL in part 2 change when they are added.
+- `results/log_study2_part1.txt`: word pairs and number of pieces. `results/log_study2_part2.txt`: MuRIL, BLOOM-560m, languages, texts without a planted word, deletion test. Every table carries an MD5 checksum.
 
 ## Layout
 See [`docs/REPO_SKELETON.md`](docs/REPO_SKELETON.md).
